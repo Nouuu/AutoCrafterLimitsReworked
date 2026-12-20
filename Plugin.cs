@@ -53,10 +53,7 @@ namespace AutoCrafterLimits
 
         private void OnDestroy()
         {
-            if (_harmony != null)
-            {
-                _harmony.UnpatchSelf();
-            }
+            _harmony?.UnpatchSelf();
         }
     }
 }

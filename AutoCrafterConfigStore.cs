@@ -58,7 +58,7 @@ namespace AutoCrafterLimits
 
                 string json = File.ReadAllText(_path);
                 PersistedStore persisted = JsonHelper.Deserialize(json);
-                if (persisted == null || persisted.AutoCrafters == null || persisted.AutoCrafters.Length == 0)
+                if (persisted?.AutoCrafters == null || persisted.AutoCrafters.Length == 0)
                 {
                     return;
                 }
@@ -160,17 +160,17 @@ namespace AutoCrafterLimits
         /// <summary>JsonUtility fails on array fields. Serialize leaf types with JsonUtility, build structure manually. Only persists crafters that have settings.</summary>
         private string SerializeWithJsonUtilWorkaround()
         {
-            var crafterJsons = new List<string>();
+            List<string> crafterJsons = new List<string>();
             foreach (KeyValuePair<int, AutoCrafterLimitConfig> kvp in _configs)
             {
                 if (!HasSettings(kvp.Value))
                 {
                     continue;
                 }
-                var thresholdJsons = new List<string>();
+                List<string> thresholdJsons = new List<string>();
                 foreach (KeyValuePair<string, int> t in kvp.Value.InputThresholds)
                 {
-                    var jt = new JsonUtilThreshold { ItemId = t.Key, Amount = Mathf.Max(0, t.Value) };
+                    JsonUtilThreshold jt = new JsonUtilThreshold { ItemId = t.Key, Amount = Mathf.Max(0, t.Value) };
                     thresholdJsons.Add(JsonUtility.ToJson(jt));
                 }
                 string thresholdsArray = "[" + string.Join(",", thresholdJsons) + "]";

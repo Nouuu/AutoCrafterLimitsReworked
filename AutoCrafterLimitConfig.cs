@@ -34,8 +34,7 @@ namespace AutoCrafterLimits
                 return 0;
             }
 
-            int value;
-            return InputThresholds.TryGetValue(itemId, out value) ? value : 0;
+            return InputThresholds.TryGetValue(itemId, out int value) ? value : 0;
         }
 
         public void SetThreshold(string itemId, int value)
@@ -49,7 +48,7 @@ namespace AutoCrafterLimits
         }
 
         /// <summary>Sets all thresholds that are currently 0 to <paramref name="defaultValue"/>. Used when enabling input thresholds so already-known ingredients receive the configured default.</summary>
-        public void ApplyDefaultThreshold(int defaultValue)
+        private void ApplyDefaultThreshold(int defaultValue)
         {
             if (defaultValue <= 0)
             {
@@ -84,58 +83,27 @@ namespace AutoCrafterLimits
             }
         }
 
-        public bool AdaptToRecipe(List<Group> ingredients)
+        public void AdaptToRecipe(List<Group> ingredients)
         {
-            bool changed = false;
             HashSet<string> ingredientIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < ingredients.Count; i++)
+            foreach (Group ingredient in ingredients)
             {
-                string id = ingredients[i].GetId();
-                ingredientIds.Add(id);
-                if (!InputThresholds.ContainsKey(id))
-                {
-                    InputThresholds[id] = 0;
-                    changed = true;
-                }
+                ingredientIds.Add(ingredient.GetId());
+                InputThresholds.TryAdd(ingredient.GetId(), 0);
             }
 
-            List<string> toRemove = null;
-            foreach (string existing in InputThresholds.Keys)
+            foreach (string removed in InputThresholds.Keys.Where(id => !ingredientIds.Contains(id)).ToList())
             {
-                if (!ingredientIds.Contains(existing))
-                {
-                    if (toRemove == null)
-                    {
-                        toRemove = new List<string>();
-                    }
-
-                    toRemove.Add(existing);
-                }
+                InputThresholds.Remove(removed);
             }
-
-            if (toRemove != null)
-            {
-                for (int i = 0; i < toRemove.Count; i++)
-                {
-                    InputThresholds.Remove(toRemove[i]);
-                    changed = true;
-                }
-            }
-
-            return changed;
         }
 
-        /// <summary>If the output recipe changed, resets all limits to defaults and returns true.</summary>
-        public bool ResetIfRecipeChanged(string outputGroupId)
+        /// <summary>If the output recipe changed, resets all limits to defaults.</summary>
+        public void ResetIfRecipeChanged(string outputGroupId)
         {
-            if (string.IsNullOrEmpty(outputGroupId))
+            if (string.IsNullOrEmpty(outputGroupId) || LastOutputGroupId == outputGroupId)
             {
-                return false;
-            }
-
-            if (LastOutputGroupId == outputGroupId)
-            {
-                return false;
+                return;
             }
 
             bool hadPreviousRecipe = !string.IsNullOrEmpty(LastOutputGroupId);
@@ -144,13 +112,10 @@ namespace AutoCrafterLimits
             if (hadPreviousRecipe)
             {
                 ResetToDefaults();
-                return true;
             }
-
-            return false;
         }
 
-        public void ResetToDefaults()
+        private void ResetToDefaults()
         {
             EnableOutputLimit = false;
             OutputLimitCountsPlanetWide = false;

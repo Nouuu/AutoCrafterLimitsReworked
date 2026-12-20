@@ -12,7 +12,7 @@ namespace AutoCrafterLimits
         public static PersistedStore Deserialize(string json)
         {
             if (string.IsNullOrWhiteSpace(json)) return new PersistedStore { AutoCrafters = new PersistedCrafterConfig[0] };
-            var store = new PersistedStore { AutoCrafters = new PersistedCrafterConfig[0] };
+            PersistedStore store = new PersistedStore { AutoCrafters = new PersistedCrafterConfig[0] };
 
             int start = json.IndexOf("\"AutoCrafters\"", StringComparison.OrdinalIgnoreCase);
             if (start < 0) return store;
@@ -20,7 +20,7 @@ namespace AutoCrafterLimits
             int arrStart = json.IndexOf('[', start);
             if (arrStart < 0) return store;
 
-            var crafters = new List<PersistedCrafterConfig>();
+            List<PersistedCrafterConfig> crafters = new List<PersistedCrafterConfig>();
             int i = arrStart + 1;
             while (i < json.Length)
             {
@@ -28,7 +28,7 @@ namespace AutoCrafterLimits
                 if (objStart < 0) break;
                 int objEnd = FindMatchingBrace(json, objStart);
                 if (objEnd < 0) break;
-                var crafter = ParseCrafter(json.Substring(objStart, objEnd - objStart + 1));
+                PersistedCrafterConfig crafter = ParseCrafter(json.Substring(objStart, objEnd - objStart + 1));
                 if (crafter != null) crafters.Add(crafter);
                 i = objEnd + 1;
             }
@@ -65,7 +65,7 @@ namespace AutoCrafterLimits
 
         private static PersistedCrafterConfig ParseCrafter(string objJson)
         {
-            var c = new PersistedCrafterConfig();
+            PersistedCrafterConfig c = new PersistedCrafterConfig();
             c.Id = GetInt(objJson, "Id");
             c.LastOutputGroupId = GetString(objJson, "LastOutputGroupId");
             c.EnableOutputLimit = GetBool(objJson, "EnableOutputLimit");
@@ -85,7 +85,7 @@ namespace AutoCrafterLimits
             int arrStart = objJson.IndexOf('[', keyStart);
             if (arrStart < 0) return new PersistedThreshold[0];
 
-            var list = new List<PersistedThreshold>();
+            List<PersistedThreshold> list = new List<PersistedThreshold>();
             int i = arrStart + 1;
             while (i < objJson.Length)
             {
@@ -94,7 +94,7 @@ namespace AutoCrafterLimits
                 if (objStart < 0) break;
                 int objEnd = FindMatchingBrace(objJson, objStart);
                 if (objEnd < 0) break;
-                var t = ParseThreshold(objJson.Substring(objStart, objEnd - objStart + 1));
+                PersistedThreshold t = ParseThreshold(objJson.Substring(objStart, objEnd - objStart + 1));
                 if (t != null && !string.IsNullOrEmpty(t.ItemId)) list.Add(t);
                 i = objEnd + 1;
             }
@@ -103,7 +103,7 @@ namespace AutoCrafterLimits
 
         private static PersistedThreshold ParseThreshold(string objJson)
         {
-            var t = new PersistedThreshold();
+            PersistedThreshold t = new PersistedThreshold();
             t.ItemId = GetString(objJson, "ItemId");
             t.Amount = GetInt(objJson, "Amount");
             return t;
@@ -160,7 +160,7 @@ namespace AutoCrafterLimits
         private static string Unescape(string s)
         {
             if (string.IsNullOrEmpty(s)) return s;
-            var sb = new StringBuilder(s.Length);
+            StringBuilder sb = new StringBuilder(s.Length);
             for (int i = 0; i < s.Length; i++)
             {
                 if (s[i] == '\\' && i + 1 < s.Length)

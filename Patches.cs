@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -112,7 +111,7 @@ namespace AutoCrafterLimits
         }
     }
 
-    [HarmonyPatch(typeof(WorldObjectsHandler), "DestroyWorldObject", new Type[] { typeof(WorldObject), typeof(bool) })]
+    [HarmonyPatch(typeof(WorldObjectsHandler), "DestroyWorldObject", typeof(WorldObject), typeof(bool))]
     internal static class WorldObjectsHandler_DestroyWorldObject_Patch
     {
         private static void Prefix(WorldObject worldObject)

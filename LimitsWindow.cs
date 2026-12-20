@@ -172,7 +172,7 @@ namespace AutoCrafterLimits
             AddSection("Stop when stock reaches", new List<Group> { _output },
                 () => config.EnableOutputLimit, config.SetOutputLimitEnabled,
                 () => config.OutputLimitCountsPlanetWide, v => config.OutputLimitCountsPlanetWide = v,
-                group => config.TargetOutputAmount, (group, v) => config.TargetOutputAmount = v, false);
+                _ => config.TargetOutputAmount, (_, v) => config.TargetOutputAmount = v, false);
 
             AddSection("Keep ingredients in reserve", ingredients,
                 () => config.EnableInputThreshold, config.SetInputThresholdEnabled,

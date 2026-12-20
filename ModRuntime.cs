@@ -2,19 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using SpaceCraft;
-using Unity.Netcode;
 using UnityEngine;
 
 namespace AutoCrafterLimits
 {
     internal static class ModRuntime
     {
-        internal const float ScanRefreshSeconds = 2f;
+        private const float ScanRefreshSeconds = 2f;
         internal const int MaxRange = 500;
 
         internal static AutoCrafterConfigStore Store;
@@ -26,8 +24,8 @@ namespace AutoCrafterLimits
         internal static int DefaultInputThresholdWhenEnabled => Mathf.Max(0, _defaultInputThresholdEntry?.Value ?? 0);
 
         internal static readonly Dictionary<int, CachedScan> CachedScans = new Dictionary<int, CachedScan>();
-        internal static readonly Dictionary<int, CachedScan> CachedPlanetWideScans = new Dictionary<int, CachedScan>();
-        internal static readonly HashSet<int> KnownInventoryIdsBuffer = new HashSet<int>();
+        private static readonly Dictionary<int, CachedScan> CachedPlanetWideScans = new Dictionary<int, CachedScan>();
+        private static readonly HashSet<int> KnownInventoryIdsBuffer = new HashSet<int>();
         private static readonly Dictionary<Group, int> GroupCounts = new Dictionary<Group, int>();
 
         /// <summary>The game fills this list for an Auto-Crafter just before calling its CraftIfPossible.</summary>
@@ -308,8 +306,7 @@ namespace AutoCrafterLimits
                 return 0;
             }
 
-            int value;
-            return counts.TryGetValue(itemId, out value) ? value : 0;
+            return counts.TryGetValue(itemId, out int value) ? value : 0;
         }
 
         internal static void RemoveCrafterState(int worldObjectId)
