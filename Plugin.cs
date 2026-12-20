@@ -1,3 +1,4 @@
+using System;
 using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -38,15 +39,23 @@ namespace AutoCrafterLimits
                 30,
                 "Default per-ingredient limit (0 = no threshold).");
 
-            ModRuntime.Initialize(Logger, _defaultOutputLimitWhenEnabled, _defaultInputThresholdWhenEnabled);
+            _harmony = new Harmony(PluginGuid);
+            try
+            {
+                ModRuntime.Initialize(Logger, _defaultOutputLimitWhenEnabled, _defaultInputThresholdWhenEnabled);
+                _harmony.PatchAll();
+            }
+            catch (Exception ex)
+            {
+                _harmony.UnpatchSelf();
+                Logger.LogError("The mod is off: it does not support this version of the game. " + ex);
+                return;
+            }
 
             GameObject uiObject = new GameObject("AutoCrafterLimitsUi");
             DontDestroyOnLoad(uiObject);
             ModRuntime.Ui = uiObject.AddComponent<LimitsWindow>();
             uiObject.AddComponent<GameSaveListener>();
-
-            _harmony = new Harmony(PluginGuid);
-            _harmony.PatchAll();
 
             Logger.LogInfo("AutoCrafterLimits initialized.");
         }
