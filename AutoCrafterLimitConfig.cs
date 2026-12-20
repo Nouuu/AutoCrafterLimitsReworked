@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SpaceCraft;
 using UnityEngine;
 
@@ -14,6 +15,8 @@ namespace AutoCrafterLimits
         public int TargetOutputAmount;
         public bool EnableInputThreshold;
         public bool InputThresholdCountsPlanetWide;
+        /// <summary>In meters. 0 = follow the mod's Range setting.</summary>
+        public int Range;
         public readonly Dictionary<string, int> InputThresholds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public AutoCrafterLimitConfig(int ownerId)
@@ -60,6 +63,24 @@ namespace AutoCrafterLimits
                 {
                     InputThresholds[keys[i]] = defaultValue;
                 }
+            }
+        }
+
+        public void SetOutputLimitEnabled(bool enabled)
+        {
+            EnableOutputLimit = enabled;
+            if (enabled && TargetOutputAmount == 0)
+            {
+                TargetOutputAmount = ModRuntime.DefaultOutputLimitWhenEnabled;
+            }
+        }
+
+        public void SetInputThresholdEnabled(bool enabled)
+        {
+            EnableInputThreshold = enabled;
+            if (enabled && InputThresholds.Values.All(amount => amount == 0))
+            {
+                ApplyDefaultThreshold(ModRuntime.DefaultInputThresholdWhenEnabled);
             }
         }
 

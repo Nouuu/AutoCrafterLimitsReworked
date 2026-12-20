@@ -9,8 +9,10 @@ namespace AutoCrafterLimits
     public class Plugin : BaseUnityPlugin
     {
         public const string PluginGuid = "rodikh.planetcrafter.autocrafterlimits";
-        public const string PluginName = "AutoCrafterLimits";
-        public const string PluginVersion = "1.0.3";
+        public const string PluginName = "AutoCrafterLimits CUSTOM";
+        public const string PluginVersion = "1.1.0";
+
+        internal static ConfigEntry<int> Range;
 
         private Harmony _harmony;
         private ConfigEntry<int> _defaultOutputLimitWhenEnabled;
@@ -18,6 +20,12 @@ namespace AutoCrafterLimits
 
         private void Awake()
         {
+            Range = Config.Bind(
+                "General",
+                "Range",
+                20,
+                new ConfigDescription("Auto-Crafter range in meters. The game uses 20. Each Auto-Crafter can override it in its limits window.", new AcceptableValueRange<int>(1, ModRuntime.MaxRange)));
+
             _defaultOutputLimitWhenEnabled = Config.Bind(
                 "Defaults",
                 "DefaultOutputLimitWhenEnabled",
@@ -34,7 +42,7 @@ namespace AutoCrafterLimits
 
             GameObject uiObject = new GameObject("AutoCrafterLimitsUi");
             DontDestroyOnLoad(uiObject);
-            ModRuntime.Ui = uiObject.AddComponent<AutoCrafterLimitsUi>();
+            ModRuntime.Ui = uiObject.AddComponent<LimitsWindow>();
             uiObject.AddComponent<GameSaveListener>();
 
             _harmony = new Harmony(PluginGuid);

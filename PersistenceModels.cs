@@ -14,6 +14,7 @@ namespace AutoCrafterLimits
         public int TargetOutputAmount { get; set; }
         public bool EnableInputThreshold { get; set; }
         public bool InputThresholdCountsPlanetWide { get; set; }
+        public int Range { get; set; }
         public PersistedThreshold[] InputThresholds { get; set; }
     }
 

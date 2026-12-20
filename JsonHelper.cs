@@ -73,6 +73,7 @@ namespace AutoCrafterLimits
             c.TargetOutputAmount = GetInt(objJson, "TargetOutputAmount");
             c.EnableInputThreshold = GetBool(objJson, "EnableInputThreshold");
             c.InputThresholdCountsPlanetWide = GetBool(objJson, "InputThresholdCountsPlanetWide");
+            c.Range = GetInt(objJson, "Range");
             c.InputThresholds = ParseThresholdsArray(objJson, "InputThresholds");
             return c;
         }

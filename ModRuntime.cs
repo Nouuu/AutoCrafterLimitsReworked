@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -14,9 +15,10 @@ namespace AutoCrafterLimits
     internal static class ModRuntime
     {
         internal const float ScanRefreshSeconds = 2f;
+        internal const int MaxRange = 500;
 
         internal static AutoCrafterConfigStore Store;
-        internal static AutoCrafterLimitsUi Ui;
+        internal static LimitsWindow Ui;
 
         private static ConfigEntry<int> _defaultOutputLimitEntry;
         private static ConfigEntry<int> _defaultInputThresholdEntry;
@@ -24,16 +26,14 @@ namespace AutoCrafterLimits
         internal static int DefaultInputThresholdWhenEnabled => Mathf.Max(0, _defaultInputThresholdEntry?.Value ?? 0);
 
         internal static readonly Dictionary<int, CachedScan> CachedScans = new Dictionary<int, CachedScan>();
-        internal static readonly Dictionary<string, CachedScan> CachedPlanetWideScansByOutput = new Dictionary<string, CachedScan>(StringComparer.OrdinalIgnoreCase);
-        internal static readonly Dictionary<int, string> BlockReasons = new Dictionary<int, string>();
+        internal static readonly Dictionary<int, CachedScan> CachedPlanetWideScans = new Dictionary<int, CachedScan>();
         internal static readonly HashSet<int> KnownInventoryIdsBuffer = new HashSet<int>();
         private static readonly Dictionary<Group, int> GroupCounts = new Dictionary<Group, int>();
 
-        /// <summary>The game fills this list for an Auto-Crafter just before calling its CraftIfPossible. Null if a game update renames it.</summary>
+        /// <summary>The game fills this list for an Auto-Crafter just before calling its CraftIfPossible.</summary>
         private static readonly List<ValueTuple<GameObject, Group>> GameRangeListing =
-            AccessTools.Field(typeof(MachineAutoCrafter), "_gosInRangeForListing")?.GetValue(null) as List<ValueTuple<GameObject, Group>>;
+            (List<ValueTuple<GameObject, Group>>)AccessTools.Field(typeof(MachineAutoCrafter), "_gosInRangeForListing").GetValue(null);
 
-        private static readonly List<ValueTuple<GameObject, Group>> RangeListingBuffer = new List<ValueTuple<GameObject, Group>>();
 
         internal static void Initialize(ManualLogSource logger, ConfigEntry<int> defaultOutputLimit, ConfigEntry<int> defaultInputThreshold)
         {
@@ -53,9 +53,14 @@ namespace AutoCrafterLimits
             }
 
             CachedScans.Clear();
-            CachedPlanetWideScansByOutput.Clear();
-            BlockReasons.Clear();
+            CachedPlanetWideScans.Clear();
             Store.ReloadForSave(saveFileName);
+        }
+
+        internal static void ApplyRange(MachineAutoCrafter crafter)
+        {
+            int custom = TryGetAutoCrafterData(crafter, out int id, out Group _) ? Store.GetOrCreate(id).Range : 0;
+            crafter.range = custom > 0 ? custom : Plugin.Range.Value;
         }
 
         internal static bool TryGetAutoCrafterData(MachineAutoCrafter crafter, out int worldObjectId, out Group selectedOutputGroup)
@@ -109,7 +114,6 @@ namespace AutoCrafterLimits
             config.AdaptToRecipe(recipeIngredients);
             if (!config.EnableOutputLimit && !config.EnableInputThreshold)
             {
-                BlockReasons.Remove(worldObjectId);
                 return true;
             }
 
@@ -117,60 +121,43 @@ namespace AutoCrafterLimits
 
             if (config.EnableOutputLimit && config.TargetOutputAmount > 0)
             {
-                Dictionary<string, int> outputCounts = config.OutputLimitCountsPlanetWide ? GetOrRefreshCountsPlanetWide(outputGroup) : inRangeCounts;
+                Dictionary<string, int> outputCounts = config.OutputLimitCountsPlanetWide ? GetCountsPlanetWide(crafter) : inRangeCounts;
                 int outputCount = GetCount(outputCounts, outputGroup.GetId());
                 if (outputCount >= config.TargetOutputAmount)
                 {
-                    reason = "Blocked: output limit reached (" + outputCount + "/" + config.TargetOutputAmount + ")";
-                    BlockReasons[worldObjectId] = reason;
+                    reason = "Paused: stock reached (" + outputCount + "/" + config.TargetOutputAmount + ")";
                     return false;
                 }
             }
 
             if (config.EnableInputThreshold)
             {
-                Dictionary<string, int> inputCounts = config.InputThresholdCountsPlanetWide ? GetOrRefreshCountsPlanetWide(outputGroup) : inRangeCounts;
-                for (int i = 0; i < recipeIngredients.Count; i++)
+                Dictionary<string, int> inputCounts = config.InputThresholdCountsPlanetWide ? GetCountsPlanetWide(crafter) : inRangeCounts;
+                foreach (Group ingredient in recipeIngredients.Distinct())
                 {
-                    Group ingredient = recipeIngredients[i];
                     int threshold = config.GetThreshold(ingredient.GetId());
-                    if (threshold <= 0)
-                    {
-                        continue;
-                    }
-
                     int available = GetCount(inputCounts, ingredient.GetId());
                     if (available < threshold)
                     {
-                        reason = "Blocked: input threshold " + ingredient.GetId() + " (" + available + "/" + threshold + ")";
-                        BlockReasons[worldObjectId] = reason;
-                        return false;
+                        reason += "\n" + Readable.GetGroupName(ingredient) + "  " + available + "/" + threshold;
                     }
+                }
+
+                if (reason != string.Empty)
+                {
+                    reason = "Paused: ingredients below reserve" + reason;
+                    return false;
                 }
             }
 
-            BlockReasons.Remove(worldObjectId);
             return true;
         }
 
         internal static string GetBlockReason(MachineAutoCrafter crafter)
         {
-            if (!TryGetAutoCrafterData(crafter, out int worldObjectId, out Group outputGroup))
-            {
-                return string.Empty;
-            }
-
-            if (outputGroup != null)
-            {
-                ShouldCraft(crafter, outputGroup, out string _);
-            }
-
-            if (BlockReasons.TryGetValue(worldObjectId, out string reason))
-            {
-                return reason;
-            }
-
-            return string.Empty;
+            TryGetAutoCrafterData(crafter, out int _, out Group outputGroup);
+            ShouldCraft(crafter, outputGroup, out string reason);
+            return reason;
         }
 
         internal static Dictionary<string, int> GetCurrentCounts(MachineAutoCrafter crafter)
@@ -181,21 +168,6 @@ namespace AutoCrafterLimits
             }
 
             return GetOrRefreshCounts(crafter, worldObjectId);
-        }
-
-        internal static Dictionary<string, int> GetCountsPlanetWide(Group outputGroup)
-        {
-            return GetOrRefreshCountsPlanetWide(outputGroup);
-        }
-
-        internal static int GetCountFromSnapshot(Dictionary<string, int> counts, string itemId)
-        {
-            if (counts == null)
-            {
-                return 0;
-            }
-
-            return GetCount(counts, itemId);
         }
 
         private static Dictionary<string, int> GetOrRefreshCounts(MachineAutoCrafter crafter, int worldObjectId, bool craftTick = false)
@@ -217,27 +189,26 @@ namespace AutoCrafterLimits
             return fresh;
         }
 
-        private static Dictionary<string, int> GetOrRefreshCountsPlanetWide(Group outputGroup)
+        internal static Dictionary<string, int> GetCountsPlanetWide(MachineAutoCrafter crafter)
         {
-            if (outputGroup == null)
-            {
-                return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            }
-
-            string outputKey = outputGroup.GetId();
-            if (string.IsNullOrEmpty(outputKey))
-            {
-                return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            }
-
-            if (CachedPlanetWideScansByOutput.TryGetValue(outputKey, out CachedScan cached)
+            int planet = crafter.GetComponent<WorldObjectAssociated>().GetWorldObject().GetPlanetHash();
+            if (CachedPlanetWideScans.TryGetValue(planet, out CachedScan cached)
                 && Time.time - cached.LastScanTime <= ScanRefreshSeconds)
             {
                 return cached.Counts;
             }
 
-            Dictionary<string, int> fresh = ScanAndCountPlanetWide(outputGroup);
-            CachedPlanetWideScansByOutput[outputKey] = new CachedScan
+            KnownInventoryIdsBuffer.Clear();
+            foreach (WorldObject container in WorldObjectsHandler.Instance.GetConstructedWorldObjects())
+            {
+                if (container.GetPlanetHash() == planet)
+                {
+                    AddInventoryIds(container, true);
+                }
+            }
+
+            Dictionary<string, int> fresh = CountKnownInventories();
+            CachedPlanetWideScans[planet] = new CachedScan
             {
                 LastScanTime = Time.time,
                 Counts = fresh
@@ -245,106 +216,41 @@ namespace AutoCrafterLimits
             return fresh;
         }
 
-        private static bool IsPlayerBuiltInventory(Inventory inventory)
-        {
-            if (inventory == null || WorldObjectsHandler.Instance == null)
-            {
-                return false;
-            }
-
-            WorldObject wo = WorldObjectsHandler.Instance.GetWorldObjectForInventory(inventory);
-            return wo != null;
-        }
-
-        private static Dictionary<string, int> ScanAndCountPlanetWide(Group outputGroup)
-        {
-            Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-
-            if (InventoriesHandler.Instance == null || outputGroup == null)
-            {
-                return counts;
-            }
-
-            Dictionary<int, Inventory> allInventories = InventoriesHandler.Instance.GetAllInventories();
-            if (allInventories == null)
-            {
-                return counts;
-            }
-
-            GroupCounts.Clear();
-            foreach (Inventory inventory in allInventories.Values)
-            {
-                if (inventory == null)
-                {
-                    continue;
-                }
-
-                if (!IsPlayerBuiltInventory(inventory))
-                {
-                    continue;
-                }
-
-                CountItems(inventory);
-            }
-
-            return CountsById();
-        }
-
         private static Dictionary<string, int> ScanAndCount(MachineAutoCrafter crafter, bool craftTick)
         {
             KnownInventoryIdsBuffer.Clear();
-            AddInventoryIds(crafter.gameObject, false);
+            AddInventoryIds(crafter.GetComponent<WorldObjectAssociated>().GetWorldObject(), false);
 
-            List<ValueTuple<GameObject, Group>> inRange = craftTick && GameRangeListing != null ? GameRangeListing : ScanRange(crafter);
-            for (int i = 0; i < inRange.Count; i++)
+            if (!craftTick)
             {
-                GameObject go = inRange[i].Item1;
-                Group group = inRange[i].Item2;
-                if (group == null || group is GroupItem || go == null)
+                crafter.GetGroupsInRangeForListing();
+            }
+
+            foreach ((GameObject container, Group group) in GameRangeListing)
+            {
+                if (!(group is GroupItem))
                 {
-                    continue;
+                    AddInventoryIds(container.GetComponentInChildren<WorldObjectAssociated>(true)?.GetWorldObject(), true);
                 }
-
-                AddInventoryIds(go, true);
             }
 
-            GroupCounts.Clear();
-            foreach (int inventoryId in KnownInventoryIdsBuffer)
-            {
-                CountItems(InventoriesHandler.Instance.GetInventoryById(inventoryId));
-            }
-
-            return CountsById();
-        }
-
-        private static List<ValueTuple<GameObject, Group>> ScanRange(MachineAutoCrafter crafter)
-        {
-            RangeListingBuffer.Clear();
-            MachineGetInRange machineGetInRange = crafter.GetComponent<MachineGetInRange>();
-            if (machineGetInRange != null)
-            {
-                machineGetInRange.GetGroupsInRange(crafter.GetRange(), (go, group) => AddAutoCrafterRangeListingEntry(RangeListingBuffer, go, group), crafter.objectRangeReferencePosition);
-            }
-
-            return RangeListingBuffer;
+            return CountKnownInventories();
         }
 
         /// <summary>The container's inventories, read from its world object: much faster than searching its child components.</summary>
-        private static void AddInventoryIds(GameObject container, bool withSecondary)
+        private static void AddInventoryIds(WorldObject container, bool withSecondary)
         {
-            WorldObjectAssociated associated = container.GetComponentInChildren<WorldObjectAssociated>(true);
-            WorldObject worldObject = associated != null ? associated.GetWorldObject() : null;
-            if (worldObject == null)
+            if (container == null)
             {
                 return;
             }
 
-            if (worldObject.HasLinkedInventory())
+            if (container.HasLinkedInventory())
             {
-                KnownInventoryIdsBuffer.Add(worldObject.GetLinkedInventoryId());
+                KnownInventoryIdsBuffer.Add(container.GetLinkedInventoryId());
             }
 
-            List<int> secondary = withSecondary ? worldObject.GetSecondaryInventoriesId() : null;
+            List<int> secondary = withSecondary ? container.GetSecondaryInventoriesId() : null;
             for (int i = 0; secondary != null && i < secondary.Count; i++)
             {
                 KnownInventoryIdsBuffer.Add(secondary[i]);
@@ -373,8 +279,14 @@ namespace AutoCrafterLimits
             }
         }
 
-        private static Dictionary<string, int> CountsById()
+        private static Dictionary<string, int> CountKnownInventories()
         {
+            GroupCounts.Clear();
+            foreach (int inventoryId in KnownInventoryIdsBuffer)
+            {
+                CountItems(InventoriesHandler.Instance.GetInventoryById(inventoryId));
+            }
+
             Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<Group, int> entry in GroupCounts)
             {
@@ -389,40 +301,7 @@ namespace AutoCrafterLimits
             return counts;
         }
 
-        /// <summary>
-        /// Matches which entries MachineAutoCrafter puts in its range listing, without touching static fields
-        /// shared with CraftIfPossible (calling GetGroupsInRangeForListing corrupts those).
-        /// </summary>
-        internal static void AddAutoCrafterRangeListingEntry(List<ValueTuple<GameObject, Group>> buffer, GameObject go, Group group)
-        {
-            if (go == null || group == null || buffer == null)
-            {
-                return;
-            }
-
-            if (group is GroupItem)
-            {
-                if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
-                {
-                    WorldObjectAssociated componentInChildren = go.GetComponentInChildren<WorldObjectAssociated>(true);
-                    if (componentInChildren == null || (componentInChildren.GetWorldObject().GetGrowth() > 0f && componentInChildren.GetWorldObject().GetGrowth() < 100f))
-                    {
-                        return;
-                    }
-                }
-
-                buffer.Add(new ValueTuple<GameObject, Group>(go, group));
-                return;
-            }
-
-            if (group.GetLogisticInterplanetaryType() != DataConfig.LogisticInterplanetaryType.Disabled
-                && (go.GetComponentInChildren<InventoryAssociated>(true) != null || go.GetComponentInChildren<InventoryAssociatedProxy>(true) != null))
-            {
-                buffer.Add(new ValueTuple<GameObject, Group>(go, group));
-            }
-        }
-
-        private static int GetCount(Dictionary<string, int> counts, string itemId)
+        internal static int GetCount(Dictionary<string, int> counts, string itemId)
         {
             if (string.IsNullOrEmpty(itemId))
             {
@@ -441,7 +320,6 @@ namespace AutoCrafterLimits
             }
 
             CachedScans.Remove(worldObjectId);
-            BlockReasons.Remove(worldObjectId);
         }
 
         internal sealed class CachedScan

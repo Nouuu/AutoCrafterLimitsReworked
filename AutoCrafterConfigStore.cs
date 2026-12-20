@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
 using SpaceCraft;
@@ -79,7 +80,8 @@ namespace AutoCrafterLimits
                         OutputLimitCountsPlanetWide = entry.OutputLimitCountsPlanetWide,
                         TargetOutputAmount = Mathf.Max(0, entry.TargetOutputAmount),
                         EnableInputThreshold = entry.EnableInputThreshold,
-                        InputThresholdCountsPlanetWide = entry.InputThresholdCountsPlanetWide
+                        InputThresholdCountsPlanetWide = entry.InputThresholdCountsPlanetWide,
+                        Range = entry.Range
                     };
 
                     if (entry.InputThresholds != null)
@@ -175,13 +177,13 @@ namespace AutoCrafterLimits
             return handler != null ? handler.GetCurrentSaveFileName() : null;
         }
 
-        /// <summary>JsonUtility fails on array fields. Serialize leaf types with JsonUtility, build structure manually. Only persists crafters that have limits enabled.</summary>
+        /// <summary>JsonUtility fails on array fields. Serialize leaf types with JsonUtility, build structure manually. Only persists crafters that have settings.</summary>
         private string SerializeWithJsonUtilWorkaround()
         {
             var crafterJsons = new List<string>();
             foreach (KeyValuePair<int, AutoCrafterLimitConfig> kvp in _configs)
             {
-                if (!HasLimitsEnabled(kvp.Value))
+                if (!HasSettings(kvp.Value))
                 {
                     continue;
                 }
@@ -200,6 +202,7 @@ namespace AutoCrafterLimits
                     + ",\"TargetOutputAmount\":" + Mathf.Max(0, kvp.Value.TargetOutputAmount)
                     + ",\"EnableInputThreshold\":" + (kvp.Value.EnableInputThreshold ? "true" : "false")
                     + ",\"InputThresholdCountsPlanetWide\":" + (kvp.Value.InputThresholdCountsPlanetWide ? "true" : "false")
+                    + (kvp.Value.Range > 0 ? ",\"Range\":" + kvp.Value.Range : "")
                     + ",\"InputThresholds\":" + thresholdsArray + "}";
                 crafterJsons.Add(crafterJson);
             }
@@ -212,17 +215,9 @@ namespace AutoCrafterLimits
             return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
 
-        private static bool HasLimitsEnabled(AutoCrafterLimitConfig config)
+        private static bool HasSettings(AutoCrafterLimitConfig config)
         {
-            if (config.EnableOutputLimit && config.TargetOutputAmount > 0)
-            {
-                return true;
-            }
-            if (config.EnableInputThreshold && config.InputThresholds.Count > 0)
-            {
-                return true;
-            }
-            return false;
+            return config.TargetOutputAmount > 0 || config.Range > 0 || config.InputThresholds.Values.Any(amount => amount > 0);
         }
     }
 }

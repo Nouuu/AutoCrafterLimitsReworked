@@ -1,3 +1,16 @@
+# AutoCrafterLimits CUSTOM
+
+Local fork of [rodikh's AutoCrafterLimits](https://github.com/rodikh/AutoCrafterLimits-PlanetCrafter-Mod) (MIT). Changes since 1.0.3:
+
+- Works with game version 2.206.
+- Much faster item counting in big bases.
+- Auto-Crafter range in meters: `Range` setting (20 by default, like the game), with an optional value per machine. It also applies to the second launch platform (15 in the game) and the second incubator (20). Replaces AutoCrafterMod.
+- New limits window: values apply as you type, and are kept when a limit is switched off.
+
+The text below describes the original mod.
+
+---
+
 # AutoCrafterLimits
 
 Adds per-AutoCrafter output and input constraints for The Planet Crafter.

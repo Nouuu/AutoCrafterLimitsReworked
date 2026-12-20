@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using SpaceCraft;
 using Unity.Netcode;
@@ -24,40 +26,51 @@ namespace AutoCrafterLimits
         }
     }
 
-    [HarmonyPatch(typeof(UiWindowGroupSelector), "OnOpenGroupSelectorUi")]
-    internal static class UiWindowGroupSelector_OnOpenAutoCrafter_Patch
+    [HarmonyPatch]
+    internal static class MachineAutoCrafter_Range_Patch
     {
-        private static void Postfix(UiWindowGroupSelector __instance)
+        private static IEnumerable<MethodBase> TargetMethods()
         {
-            if (ModRuntime.Ui != null)
-            {
-                ModRuntime.Ui.AttachWindow(__instance);
-                ModRuntime.Ui.UpdateWindowStatus(__instance);
-            }
+            yield return AccessTools.Method(typeof(MachineAutoCrafter), "SetItemsInRange");
+            yield return AccessTools.Method(typeof(MachineAutoCrafter), "GetRange");
+        }
+
+        private static void Prefix(MachineAutoCrafter __instance)
+        {
+            ModRuntime.ApplyRange(__instance);
         }
     }
 
-    [HarmonyPatch(typeof(UiWindowGroupSelector), "Update")]
-    internal static class UiWindowGroupSelector_Update_Patch
+    // The game's Start runs right after the first opening and hides the recipe image, which holds the Limits button.
+    [HarmonyPatch(typeof(UiWindowGroupSelector), "Start")]
+    internal static class UiWindowGroupSelector_Start_Patch
     {
-        private static void Postfix(UiWindowGroupSelector __instance)
+        private static void Prefix(UiWindowGroupSelector __instance, out bool __state)
         {
-            if (ModRuntime.Ui != null)
-            {
-                ModRuntime.Ui.UpdateWindowStatus(__instance);
-            }
+            __state = __instance.loadingAutoCrafterImage.gameObject.activeSelf;
+        }
+
+        private static void Postfix(UiWindowGroupSelector __instance, bool __state)
+        {
+            __instance.loadingAutoCrafterImage.gameObject.SetActive(__state);
+        }
+    }
+
+    [HarmonyPatch(typeof(UiWindowGroupSelector), "OnOpenGroupSelectorUi")]
+    internal static class UiWindowGroupSelector_OnOpenAutoCrafter_Patch
+    {
+        private static void Postfix(UiWindowGroupSelector __instance, MachineAutoCrafter autoCrafter)
+        {
+            ModRuntime.Ui.OnScreenOpened(__instance, autoCrafter);
         }
     }
 
     [HarmonyPatch(typeof(UiWindowGroupSelector), "OnClose")]
     internal static class UiWindowGroupSelector_OnClose_Patch
     {
-        private static void Prefix(UiWindowGroupSelector __instance)
+        private static void Prefix()
         {
-            if (ModRuntime.Ui != null)
-            {
-                ModRuntime.Ui.OnWindowClose(__instance);
-            }
+            ModRuntime.Ui.OnScreenClosed();
         }
     }
 
