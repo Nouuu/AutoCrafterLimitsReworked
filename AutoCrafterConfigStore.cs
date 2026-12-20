@@ -4,21 +4,12 @@ using System.IO;
 using System.Linq;
 using BepInEx;
 using BepInEx.Logging;
-using SpaceCraft;
-using UnityEngine;
 
 namespace AutoCrafterLimits
 {
-    /// <summary>JsonUtility-compatible leaf type; JsonUtility fails on any type that contains an array.</summary>
-    [Serializable]
-    internal sealed class JsonUtilThreshold
-    {
-        public string ItemId;
-        public int Amount;
-    }
-
     internal sealed class AutoCrafterConfigStore
     {
+        /// <summary>Set once the file is read in full, so that a save never replaces limits that were not loaded.</summary>
         private string _path;
         private readonly ManualLogSource _logger;
         private readonly Dictionary<int, AutoCrafterLimitConfig> _configs = new Dictionary<int, AutoCrafterLimitConfig>();
@@ -39,30 +30,15 @@ namespace AutoCrafterLimits
         /// </summary>
         public void ReloadForSave(string saveFileName)
         {
-            if (string.IsNullOrEmpty(saveFileName))
-            {
-                return;
-            }
-
             string folder = Path.Combine(Paths.ConfigPath, "AutoCrafterLimits");
-            Directory.CreateDirectory(folder);
-            _path = Path.Combine(folder, saveFileName + ".json");
+            string path = Path.Combine(folder, saveFileName + ".json");
+            _path = null;
             _configs.Clear();
 
             try
             {
-                if (!File.Exists(_path))
-                {
-                    return;
-                }
-
-                string json = File.ReadAllText(_path);
-                PersistedStore persisted = JsonHelper.Deserialize(json);
-                if (persisted?.AutoCrafters == null || persisted.AutoCrafters.Length == 0)
-                {
-                    return;
-                }
-
+                Directory.CreateDirectory(folder);
+                PersistedStore persisted = JsonHelper.Deserialize(File.Exists(path) ? File.ReadAllText(path) : "");
                 for (int i = 0; i < persisted.AutoCrafters.Length; i++)
                 {
                     PersistedCrafterConfig entry = persisted.AutoCrafters[i];
@@ -76,7 +52,7 @@ namespace AutoCrafterLimits
                         LastOutputGroupId = entry.LastOutputGroupId,
                         EnableOutputLimit = entry.EnableOutputLimit,
                         OutputLimitCountsPlanetWide = entry.OutputLimitCountsPlanetWide,
-                        TargetOutputAmount = Mathf.Max(0, entry.TargetOutputAmount),
+                        TargetOutputAmount = Math.Max(0, entry.TargetOutputAmount),
                         EnableInputThreshold = entry.EnableInputThreshold,
                         InputThresholdCountsPlanetWide = entry.InputThresholdCountsPlanetWide,
                         Range = entry.Range
@@ -92,22 +68,23 @@ namespace AutoCrafterLimits
                                 continue;
                             }
 
-                            runtime.SetThreshold(threshold.ItemId, Mathf.Max(0, threshold.Amount));
+                            runtime.SetThreshold(threshold.ItemId, Math.Max(0, threshold.Amount));
                         }
                     }
 
                     _configs[entry.Id] = runtime;
                 }
+
+                _path = path;
             }
             catch (Exception ex)
             {
-                _logger.LogError("Failed to load AutoCrafterLimits config: " + ex);
+                _logger.LogError("Could not read " + path + ". The file is kept as it is, and limits set now will not be saved. " + ex);
             }
         }
 
         public AutoCrafterLimitConfig GetOrCreate(int crafterId)
         {
-            EnsureLoaded();
             if (_configs.TryGetValue(crafterId, out AutoCrafterLimitConfig config))
             {
                 return config;
@@ -118,15 +95,6 @@ namespace AutoCrafterLimits
             return config;
         }
 
-        /// <summary>If a game update breaks the loading patch, saving must not erase limits that were never read.</summary>
-        private void EnsureLoaded()
-        {
-            if (string.IsNullOrEmpty(_path))
-            {
-                ReloadForSave(GetCurrentSaveFileName());
-            }
-        }
-
         public bool Remove(int crafterId)
         {
             return _configs.Remove(crafterId);
@@ -134,16 +102,14 @@ namespace AutoCrafterLimits
 
         public void Save()
         {
-            EnsureLoaded();
-            if (string.IsNullOrEmpty(_path))
+            if (_path == null)
             {
                 return;
             }
 
             try
             {
-                string json = SerializeWithJsonUtilWorkaround();
-                File.WriteAllText(_path, json);
+                File.WriteAllText(_path, Serialize());
             }
             catch (Exception ex)
             {
@@ -151,14 +117,8 @@ namespace AutoCrafterLimits
             }
         }
 
-        private static string GetCurrentSaveFileName()
-        {
-            SavedDataHandler handler = Managers.GetManager<SavedDataHandler>();
-            return handler != null ? handler.GetCurrentSaveFileName() : null;
-        }
-
-        /// <summary>JsonUtility fails on array fields. Serialize leaf types with JsonUtility, build structure manually. Only persists crafters that have settings.</summary>
-        private string SerializeWithJsonUtilWorkaround()
+        /// <summary>Written by hand, because Unity's JsonUtility fails on arrays. Only keeps crafters that have settings.</summary>
+        private string Serialize()
         {
             List<string> crafterJsons = new List<string>();
             foreach (KeyValuePair<int, AutoCrafterLimitConfig> kvp in _configs)
@@ -170,8 +130,7 @@ namespace AutoCrafterLimits
                 List<string> thresholdJsons = new List<string>();
                 foreach (KeyValuePair<string, int> t in kvp.Value.InputThresholds)
                 {
-                    JsonUtilThreshold jt = new JsonUtilThreshold { ItemId = t.Key, Amount = Mathf.Max(0, t.Value) };
-                    thresholdJsons.Add(JsonUtility.ToJson(jt));
+                    thresholdJsons.Add("{\"ItemId\":\"" + EscapeJsonString(t.Key) + "\",\"Amount\":" + Math.Max(0, t.Value) + "}");
                 }
                 string thresholdsArray = "[" + string.Join(",", thresholdJsons) + "]";
                 string lastOutput = kvp.Value.LastOutputGroupId != null ? "\"" + EscapeJsonString(kvp.Value.LastOutputGroupId) + "\"" : "null";
@@ -179,7 +138,7 @@ namespace AutoCrafterLimits
                     + ",\"LastOutputGroupId\":" + lastOutput
                     + ",\"EnableOutputLimit\":" + (kvp.Value.EnableOutputLimit ? "true" : "false")
                     + ",\"OutputLimitCountsPlanetWide\":" + (kvp.Value.OutputLimitCountsPlanetWide ? "true" : "false")
-                    + ",\"TargetOutputAmount\":" + Mathf.Max(0, kvp.Value.TargetOutputAmount)
+                    + ",\"TargetOutputAmount\":" + Math.Max(0, kvp.Value.TargetOutputAmount)
                     + ",\"EnableInputThreshold\":" + (kvp.Value.EnableInputThreshold ? "true" : "false")
                     + ",\"InputThresholdCountsPlanetWide\":" + (kvp.Value.InputThresholdCountsPlanetWide ? "true" : "false")
                     + (kvp.Value.Range > 0 ? ",\"Range\":" + kvp.Value.Range : "")

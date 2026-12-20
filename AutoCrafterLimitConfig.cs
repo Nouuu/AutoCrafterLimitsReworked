@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SpaceCraft;
-using UnityEngine;
 
 namespace AutoCrafterLimits
 {
@@ -44,7 +43,7 @@ namespace AutoCrafterLimits
                 return;
             }
 
-            InputThresholds[itemId] = Mathf.Max(0, value);
+            InputThresholds[itemId] = Math.Max(0, value);
         }
 
         /// <summary>Sets all thresholds that are currently 0 to <paramref name="defaultValue"/>. Used when enabling input thresholds so already-known ingredients receive the configured default.</summary>

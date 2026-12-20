@@ -4,9 +4,7 @@ using System.Text;
 
 namespace AutoCrafterLimits
 {
-    /// <summary>
-    /// JSON deserialization for config load. (Save uses JsonUtility workaround in AutoCrafterConfigStore.)
-    /// </summary>
+    /// <summary>Reads the limits file, and throws if it is not complete.</summary>
     internal static class JsonHelper
     {
         public static PersistedStore Deserialize(string json)
@@ -15,19 +13,17 @@ namespace AutoCrafterLimits
             PersistedStore store = new PersistedStore { AutoCrafters = new PersistedCrafterConfig[0] };
 
             int start = json.IndexOf("\"AutoCrafters\"", StringComparison.OrdinalIgnoreCase);
-            if (start < 0) return store;
-
-            int arrStart = json.IndexOf('[', start);
-            if (arrStart < 0) return store;
+            int arrStart = start < 0 ? -1 : json.IndexOf('[', start);
+            if (arrStart < 0) throw new FormatException("The list of Auto-Crafters is missing.");
 
             List<PersistedCrafterConfig> crafters = new List<PersistedCrafterConfig>();
             int i = arrStart + 1;
-            while (i < json.Length)
+            while (true)
             {
                 int objStart = FindNextObjectStart(json, i);
                 if (objStart < 0) break;
                 int objEnd = FindMatchingBrace(json, objStart);
-                if (objEnd < 0) break;
+                if (objEnd < 0) throw new FormatException("The last Auto-Crafter is incomplete.");
                 PersistedCrafterConfig crafter = ParseCrafter(json.Substring(objStart, objEnd - objStart + 1));
                 if (crafter != null) crafters.Add(crafter);
                 i = objEnd + 1;
@@ -44,7 +40,7 @@ namespace AutoCrafterLimits
                 if (json[i] == '{') return i;
                 if (json[i] == ']') return -1;
             }
-            return -1;
+            throw new FormatException("The list of Auto-Crafters is not closed.");
         }
 
         private static int FindMatchingBrace(string json, int openIdx)
