@@ -9,7 +9,7 @@ namespace AutoCrafterLimits
     public class Plugin : BaseUnityPlugin
     {
         public const string PluginGuid = "rodikh.planetcrafter.autocrafterlimits";
-        public const string PluginName = "AutoCrafterLimits CUSTOM";
+        public const string PluginName = "AutoCrafter Limits Reworked";
         public const string PluginVersion = "1.1.0";
 
         internal static ConfigEntry<int> Range;
