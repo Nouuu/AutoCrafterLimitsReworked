@@ -7,6 +7,7 @@
     <RootNamespace>AutoCrafterLimits</RootNamespace>
     <!-- Compile against the game's own runtime assemblies: no NuGet download. -->
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -55,10 +56,6 @@
     </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
       <HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.JSONSerializeModule">
-      <HintPath>$(ManagedDir)\UnityEngine.JSONSerializeModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

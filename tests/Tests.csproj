@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\The Planet Crafter</GameDir>
+    <StartArguments>"..\bin\$(Configuration)\netstandard2.1\AutoCrafterLimits.dll" "$(GameDir)" limits.json</StartArguments>
+    <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AutoCrafterLimits.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="..\AutoCrafterConfigStore.cs;..\AutoCrafterLimitConfig.cs;..\JsonHelper.cs;..\PersistenceModels.cs" LinkBase="Mod" />
+    <Reference Include="$(GameDir)\BepInEx\core\Mono.Cecil.dll" />
+  </ItemGroup>
+</Project>
