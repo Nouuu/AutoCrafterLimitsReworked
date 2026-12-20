@@ -24,7 +24,7 @@ namespace AutoCrafterLimits
         }
     }
 
-    [HarmonyPatch(typeof(UiWindowGroupSelector), "OnOpenAutoCrafter")]
+    [HarmonyPatch(typeof(UiWindowGroupSelector), "OnOpenGroupSelectorUi")]
     internal static class UiWindowGroupSelector_OnOpenAutoCrafter_Patch
     {
         private static void Postfix(UiWindowGroupSelector __instance)

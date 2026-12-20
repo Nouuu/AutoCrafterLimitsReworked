@@ -707,7 +707,8 @@ namespace AutoCrafterLimits
             UiWidgets widgets = new UiWidgets();
 
             GameObject buttonGo = new GameObject("AutoCrafterLimitsButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
-            buttonGo.transform.SetParent(window.textAutoCrafterContainer.transform, false);
+            int autoCrafterUi = window.uiGroupSelectorTypes.IndexOf(DataConfig.UiGroupSelectorType.AutoCrafter);
+            buttonGo.transform.SetParent(window.uiForSelectorTypes[autoCrafterUi].transform, false);
 
             RectTransform buttonRect = buttonGo.GetComponent<RectTransform>();
             buttonRect.sizeDelta = new Vector2(120f, 30f);
@@ -735,7 +736,7 @@ namespace AutoCrafterLimits
             buttonText.text = "Limits";
             buttonText.alignment = TextAnchor.MiddleCenter;
             buttonText.color = Color.white;
-            buttonText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            buttonText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             buttonText.resizeTextForBestFit = true;
 
             widgets.Button = button;

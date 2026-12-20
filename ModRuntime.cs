@@ -312,7 +312,7 @@ namespace AutoCrafterLimits
             MachineGetInRange machineGetInRange = crafter.GetComponent<MachineGetInRange>();
             if (machineGetInRange != null)
             {
-                machineGetInRange.GetGroupsInRange(crafter.GetRange(), (go, group) => AddAutoCrafterRangeListingEntry(RangeListingBuffer, go, group));
+                machineGetInRange.GetGroupsInRange(crafter.GetRange(), (go, group) => AddAutoCrafterRangeListingEntry(RangeListingBuffer, go, group), crafter.objectRangeReferencePosition);
             }
 
             for (int i = 0; i < RangeListingBuffer.Count; i++)
