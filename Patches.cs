@@ -20,7 +20,7 @@ namespace AutoCrafterLimits
                 return true;
             }
 
-            return ModRuntime.ShouldCraft(__instance, linkedGroup, out string _);
+            return ModRuntime.ShouldCraft(__instance, linkedGroup, out string _, craftTick: true);
         }
     }
 
