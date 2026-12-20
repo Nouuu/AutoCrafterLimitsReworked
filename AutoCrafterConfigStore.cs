@@ -41,8 +41,6 @@ namespace AutoCrafterLimits
         {
             if (string.IsNullOrEmpty(saveFileName))
             {
-                _path = null;
-                _configs.Clear();
                 return;
             }
 
@@ -109,34 +107,24 @@ namespace AutoCrafterLimits
 
         public AutoCrafterLimitConfig GetOrCreate(int crafterId)
         {
+            EnsureLoaded();
             if (_configs.TryGetValue(crafterId, out AutoCrafterLimitConfig config))
             {
                 return config;
             }
-
-            EnsurePathFromCurrentSave();
 
             config = new AutoCrafterLimitConfig(crafterId);
             _configs[crafterId] = config;
             return config;
         }
 
-        private void EnsurePathFromCurrentSave()
+        /// <summary>If a game update breaks the loading patch, saving must not erase limits that were never read.</summary>
+        private void EnsureLoaded()
         {
-            if (!string.IsNullOrEmpty(_path))
+            if (string.IsNullOrEmpty(_path))
             {
-                return;
+                ReloadForSave(GetCurrentSaveFileName());
             }
-
-            string saveFileName = GetCurrentSaveFileName();
-            if (string.IsNullOrEmpty(saveFileName))
-            {
-                return;
-            }
-
-            string folder = Path.Combine(Paths.ConfigPath, "AutoCrafterLimits");
-            Directory.CreateDirectory(folder);
-            _path = Path.Combine(folder, saveFileName + ".json");
         }
 
         public bool Remove(int crafterId)
@@ -146,24 +134,16 @@ namespace AutoCrafterLimits
 
         public void Save()
         {
-            string path = _path;
-            if (string.IsNullOrEmpty(path))
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(_path))
             {
-                string saveFileName = GetCurrentSaveFileName();
-                if (string.IsNullOrEmpty(saveFileName))
-                {
-                    return;
-                }
-                string folder = Path.Combine(Paths.ConfigPath, "AutoCrafterLimits");
-                Directory.CreateDirectory(folder);
-                path = Path.Combine(folder, saveFileName + ".json");
-                _path = path;
+                return;
             }
 
             try
             {
                 string json = SerializeWithJsonUtilWorkaround();
-                File.WriteAllText(path, json);
+                File.WriteAllText(_path, json);
             }
             catch (Exception ex)
             {
