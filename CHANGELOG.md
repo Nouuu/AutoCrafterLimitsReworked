@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Fixes the stutters that grew worse as you played: Auto-Crafters no longer all work in the same frame.
+- Much less work for the game in a large range: an Auto-Crafter remembers what is around it instead of searching again at every craft.
+- If a game update breaks the mod, it turns itself off instead of half working.
+- A limits file that cannot be read is no longer replaced.
+
 ## 1.1.0
 
 First version of AutoCrafter Limits Reworked, based on AutoCrafter Limits 1.0.3 by rodikh.
