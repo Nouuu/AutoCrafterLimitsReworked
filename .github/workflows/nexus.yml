@@ -17,12 +17,14 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "*.zip"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | tr -d '\r' | sed "/^\s*$/d; s/^- //" > changelog.txt
           {
             echo "version=${TAG#v}"
             echo "zip=$(ls *.zip)"
             echo "changelog<<END_OF_CHANGELOG"
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | sed "/^\s*$/d; s/^- //"
+            cat changelog.txt
             echo "END_OF_CHANGELOG"
+            echo "description=$(head -1 changelog.txt)"
           } >> "$GITHUB_OUTPUT"
 
       - uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
@@ -34,6 +36,7 @@ jobs:
           display_name: AutoCrafterLimitsReworked ${{ steps.release.outputs.version }}
           version: ${{ steps.release.outputs.version }}
           changelog: ${{ steps.release.outputs.changelog }}
+          description: ${{ steps.release.outputs.description }}
           archive_existing_version: true
           update_mod_version: true
           primary_mod_manager_download: true
