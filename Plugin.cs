@@ -27,6 +27,8 @@ namespace AutoCrafterLimits
                 20,
                 new ConfigDescription("Auto-Crafter range in meters. The game uses 20. Each Auto-Crafter can override it in its limits window.", new AcceptableValueRange<int>(1, ModRuntime.MaxRange)));
 
+            Range.SettingChanged += (_, _) => ModRuntime.Searches.Clear();
+
             _defaultOutputLimitWhenEnabled = Config.Bind(
                 "Defaults",
                 "DefaultOutputLimitWhenEnabled",

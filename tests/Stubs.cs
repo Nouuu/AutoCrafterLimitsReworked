@@ -19,8 +19,31 @@ namespace BepInEx.Logging
     }
 }
 
+namespace UnityEngine
+{
+    internal static class Time
+    {
+        internal static int frameCount;
+        internal static float time;
+    }
+
+    internal sealed class WaitForSeconds
+    {
+        internal readonly float Seconds;
+
+        internal WaitForSeconds(float seconds)
+        {
+            Seconds = seconds;
+        }
+    }
+}
+
 namespace SpaceCraft
 {
+    internal sealed class MachineAutoCrafter
+    {
+    }
+
     internal sealed class Group
     {
         internal string GetId()
@@ -36,5 +59,11 @@ namespace AutoCrafterLimits
     {
         internal const int DefaultOutputLimitWhenEnabled = 30;
         internal const int DefaultInputThresholdWhenEnabled = 30;
+        internal static bool Paused;
+
+        internal static bool IsPaused(SpaceCraft.MachineAutoCrafter crafter)
+        {
+            return Paused;
+        }
     }
 }

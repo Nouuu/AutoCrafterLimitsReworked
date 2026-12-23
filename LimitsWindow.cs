@@ -239,7 +239,7 @@ namespace AutoCrafterLimits
         private void SetRange(AutoCrafterLimitConfig config, int meters)
         {
             config.Range = meters;
-            ModRuntime.CachedScans.Remove(config.OwnerId);
+            ModRuntime.Searches.Remove(config.OwnerId);
         }
 
         private void AddSwitch(Transform parent, Func<bool> isOn, Action<bool> set)

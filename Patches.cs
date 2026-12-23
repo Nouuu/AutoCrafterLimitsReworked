@@ -1,42 +1,99 @@
-using System.Collections.Generic;
-using System.Reflection;
+using System.Collections;
 using HarmonyLib;
 using SpaceCraft;
 using Unity.Netcode;
+using UnityEngine;
 
 namespace AutoCrafterLimits
 {
     [HarmonyPatch(typeof(MachineAutoCrafter), "CraftIfPossible")]
     internal static class MachineAutoCrafter_CraftIfPossible_Patch
     {
-        private static bool Prefix(MachineAutoCrafter __instance, Group linkedGroup)
+        private static bool Prefix(MachineAutoCrafter __instance, Group linkedGroup, out bool __state)
         {
-            if (__instance == null || linkedGroup == null)
-            {
-                return true;
-            }
+            __state = NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer || ModRuntime.GetPause(__instance, linkedGroup, out string _) == Pause.None;
+            return __state;
+        }
 
-            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer)
+        private static void Postfix(MachineAutoCrafter __instance, bool __state)
+        {
+            if (__state)
             {
-                return true;
+                ModRuntime.OnCraftTried(__instance);
             }
-
-            return ModRuntime.ShouldCraft(__instance, linkedGroup, out string _, craftTick: true);
         }
     }
 
-    [HarmonyPatch]
-    internal static class MachineAutoCrafter_Range_Patch
+    [HarmonyPatch(typeof(MachineAutoCrafter), "TryToCraft")]
+    internal static class MachineAutoCrafter_TryToCraft_Patch
     {
-        private static IEnumerable<MethodBase> TargetMethods()
+        private static void Postfix(MachineAutoCrafter __instance, ref IEnumerator __result)
         {
-            yield return AccessTools.Method(typeof(MachineAutoCrafter), "SetItemsInRange");
-            yield return AccessTools.Method(typeof(MachineAutoCrafter), "GetRange");
+            __result = CraftSchedule.OnePerFrame(__instance, __result);
         }
+    }
 
+    [HarmonyPatch(typeof(MachineAutoCrafter), "GetRange")]
+    internal static class MachineAutoCrafter_GetRange_Patch
+    {
         private static void Prefix(MachineAutoCrafter __instance)
         {
             ModRuntime.ApplyRange(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(MachineAutoCrafter), "SetItemsInRange")]
+    internal static class MachineAutoCrafter_SetItemsInRange_Patch
+    {
+        private static bool Prefix(MachineAutoCrafter __instance, out bool __state)
+        {
+            ModRuntime.ApplyRange(__instance);
+            __state = !ModRuntime.TryReplaySearch(__instance);
+            if (__state)
+            {
+                ModRuntime.BeginSearch(__instance);
+            }
+
+            return __state;
+        }
+
+        private static void Postfix(MachineAutoCrafter __instance, bool __state)
+        {
+            if (__state)
+            {
+                ModRuntime.EndSearch(__instance);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(MachineAutoCrafter), "GetInRange")]
+    internal static class MachineAutoCrafter_GetInRange_Patch
+    {
+        private static void Prefix(GameObject go, Group group)
+        {
+            RangeSearch.AddFromGame(go, group);
+        }
+    }
+
+    [HarmonyPatch(typeof(WorldObjectsHandler), "InstantiateWorldObject")]
+    internal static class WorldObjectsHandler_InstantiateWorldObject_Patch
+    {
+        private static void Postfix(GameObject __result, WorldObject worldObject)
+        {
+            if (__result != null)
+            {
+                ModRuntime.OnObjectCreated(__result, worldObject);
+            }
+        }
+    }
+
+    // The game searches by colliders on the planet of the player, and by position on the others.
+    [HarmonyPatch(typeof(WorldObjectsHandler), "UpdateAllWorldObjectsActivation")]
+    internal static class WorldObjectsHandler_UpdateAllWorldObjectsActivation_Patch
+    {
+        private static void Postfix()
+        {
+            ModRuntime.Searches.Clear();
         }
     }
 

@@ -2,14 +2,23 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using SpaceCraft;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace AutoCrafterLimits
 {
+    internal enum Pause
+    {
+        None,
+        StockReached,
+        BelowReserve
+    }
+
     internal static class ModRuntime
     {
         private const float ScanRefreshSeconds = 2f;
@@ -23,18 +32,19 @@ namespace AutoCrafterLimits
         internal static int DefaultOutputLimitWhenEnabled => Mathf.Max(0, _defaultOutputLimitEntry?.Value ?? 0);
         internal static int DefaultInputThresholdWhenEnabled => Mathf.Max(0, _defaultInputThresholdEntry?.Value ?? 0);
 
-        internal static readonly Dictionary<int, CachedScan> CachedScans = new Dictionary<int, CachedScan>();
+        internal static readonly Dictionary<int, RangeSearch> Searches = new Dictionary<int, RangeSearch>();
         private static readonly Dictionary<int, CachedScan> CachedPlanetWideScans = new Dictionary<int, CachedScan>();
         private static readonly HashSet<int> KnownInventoryIdsBuffer = new HashSet<int>();
         private static readonly Dictionary<Group, int> GroupCounts = new Dictionary<Group, int>();
 
-        /// <summary>The game fills this list for an Auto-Crafter just before calling its CraftIfPossible.</summary>
-        private static readonly List<ValueTuple<GameObject, Group>> GameRangeListing =
-            (List<ValueTuple<GameObject, Group>>)AccessTools.Field(typeof(MachineAutoCrafter), "_gosInRangeForListing").GetValue(null);
+        /// <summary>The ingredients that the game did not find for the last craft.</summary>
+        private static readonly List<Group> MissingIngredients = (List<Group>)AccessTools.Field(typeof(MachineAutoCrafter), "_recipeCopy").GetValue(null);
 
+        private static bool IsServer => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 
         internal static void Initialize(ManualLogSource logger, ConfigEntry<int> defaultOutputLimit, ConfigEntry<int> defaultInputThreshold)
         {
+            RuntimeHelpers.RunClassConstructor(typeof(RangeSearch).TypeHandle); // a missing game member must fail here, where the mod turns itself off
             Store = AutoCrafterConfigStore.Create(logger);
             _defaultOutputLimitEntry = defaultOutputLimit;
             _defaultInputThresholdEntry = defaultInputThreshold;
@@ -50,7 +60,7 @@ namespace AutoCrafterLimits
                 return;
             }
 
-            CachedScans.Clear();
+            Searches.Clear();
             CachedPlanetWideScans.Clear();
             Store.ReloadForSave(saveFileName);
         }
@@ -92,17 +102,17 @@ namespace AutoCrafterLimits
             return true;
         }
 
-        internal static bool ShouldCraft(MachineAutoCrafter crafter, Group outputGroup, out string reason, bool craftTick = false)
+        internal static Pause GetPause(MachineAutoCrafter crafter, Group outputGroup, out string reason)
         {
             reason = string.Empty;
             if (crafter == null || outputGroup == null)
             {
-                return true;
+                return Pause.None;
             }
 
             if (!TryGetAutoCrafterData(crafter, out int worldObjectId, out Group _))
             {
-                return true;
+                return Pause.None;
             }
 
             AutoCrafterLimitConfig config = Store.GetOrCreate(worldObjectId);
@@ -112,10 +122,10 @@ namespace AutoCrafterLimits
             config.AdaptToRecipe(recipeIngredients);
             if (!config.EnableOutputLimit && !config.EnableInputThreshold)
             {
-                return true;
+                return Pause.None;
             }
 
-            Dictionary<string, int> inRangeCounts = GetOrRefreshCounts(crafter, worldObjectId, craftTick);
+            Dictionary<string, int> inRangeCounts = GetOrRefreshCounts(crafter, worldObjectId);
 
             if (config.EnableOutputLimit && config.TargetOutputAmount > 0)
             {
@@ -124,7 +134,7 @@ namespace AutoCrafterLimits
                 if (outputCount >= config.TargetOutputAmount)
                 {
                     reason = "Paused: stock reached (" + outputCount + "/" + config.TargetOutputAmount + ")";
-                    return false;
+                    return Pause.StockReached;
                 }
             }
 
@@ -144,17 +154,87 @@ namespace AutoCrafterLimits
                 if (reason != string.Empty)
                 {
                     reason = "Paused: ingredients below reserve" + reason;
-                    return false;
+                    return Pause.BelowReserve;
                 }
             }
 
+            return Pause.None;
+        }
+
+        /// <summary>A machine that no search has seen yet is not paused: the game's next turn makes that search.</summary>
+        internal static bool IsPaused(MachineAutoCrafter crafter)
+        {
+            if (!IsServer || !TryGetAutoCrafterData(crafter, out int worldObjectId, out Group outputGroup) || !Searches.TryGetValue(worldObjectId, out RangeSearch search))
+            {
+                return false;
+            }
+
+            Pause pause = GetPause(crafter, outputGroup, out string _);
+            if (pause == Pause.BelowReserve && CraftSchedule.MustSearch(search.StartTime, true))
+            {
+                Searches.Remove(worldObjectId);
+                return false;
+            }
+
+            return pause != Pause.None;
+        }
+
+        /// <summary>True when the game's lists were filled without its search.</summary>
+        internal static bool TryReplaySearch(MachineAutoCrafter crafter)
+        {
+            if (!CraftSchedule.InTurn || !IsServer || !TryGetAutoCrafterData(crafter, out int worldObjectId, out Group _)
+                || !Searches.TryGetValue(worldObjectId, out RangeSearch search)
+                || CraftSchedule.MustSearch(search.StartTime, search.LacksIngredient))
+            {
+                return false;
+            }
+
+            search.Replay(crafter);
             return true;
+        }
+
+        internal static void BeginSearch(MachineAutoCrafter crafter)
+        {
+            WorldObject machine = crafter.GetComponent<WorldObjectAssociated>()?.GetWorldObject();
+            if (machine != null)
+            {
+                RangeSearch.Begin(crafter, machine);
+            }
+        }
+
+        internal static void EndSearch(MachineAutoCrafter crafter)
+        {
+            RangeSearch search = RangeSearch.End();
+            if (search != null && TryGetAutoCrafterData(crafter, out int worldObjectId, out Group _))
+            {
+                Searches[worldObjectId] = search;
+            }
+        }
+
+        internal static void OnCraftTried(MachineAutoCrafter crafter)
+        {
+            if (TryGetAutoCrafterData(crafter, out int worldObjectId, out Group _) && Searches.TryGetValue(worldObjectId, out RangeSearch search))
+            {
+                search.LacksIngredient = MissingIngredients.Count > 0;
+                search.Counts = null;
+            }
+        }
+
+        internal static void OnObjectCreated(GameObject gameObject, WorldObject worldObject)
+        {
+            foreach (KeyValuePair<int, RangeSearch> search in Searches.ToList())
+            {
+                if (!search.Value.TryAdd(gameObject, worldObject))
+                {
+                    Searches.Remove(search.Key);
+                }
+            }
         }
 
         internal static string GetBlockReason(MachineAutoCrafter crafter)
         {
             TryGetAutoCrafterData(crafter, out int _, out Group outputGroup);
-            ShouldCraft(crafter, outputGroup, out string reason);
+            GetPause(crafter, outputGroup, out string reason);
             return reason;
         }
 
@@ -168,23 +248,30 @@ namespace AutoCrafterLimits
             return GetOrRefreshCounts(crafter, worldObjectId);
         }
 
-        private static Dictionary<string, int> GetOrRefreshCounts(MachineAutoCrafter crafter, int worldObjectId, bool craftTick = false)
+        private static Dictionary<string, int> GetOrRefreshCounts(MachineAutoCrafter crafter, int worldObjectId)
         {
-            if (CachedScans.TryGetValue(worldObjectId, out CachedScan cached))
+            bool known = Searches.TryGetValue(worldObjectId, out RangeSearch search);
+            if (known && search.Counts != null && Time.time - search.CountTime <= ScanRefreshSeconds)
             {
-                if (Time.time - cached.LastScanTime <= ScanRefreshSeconds)
-                {
-                    return cached.Counts;
-                }
+                return search.Counts;
             }
 
-            Dictionary<string, int> fresh = ScanAndCount(crafter, craftTick);
-            CachedScans[worldObjectId] = new CachedScan
+            if (!known || !IsServer)
             {
-                LastScanTime = Time.time,
-                Counts = fresh
-            };
-            return fresh;
+                crafter.GetGroupsInRangeForListing(); // only the host is told of new objects
+                search = Searches[worldObjectId];
+            }
+
+            KnownInventoryIdsBuffer.Clear();
+            AddInventoryIds(crafter.GetComponent<WorldObjectAssociated>().GetWorldObject(), false);
+            foreach (WorldObject container in search.GetContainers())
+            {
+                AddInventoryIds(container, true);
+            }
+
+            search.Counts = CountInventories(KnownInventoryIdsBuffer);
+            search.CountTime = Time.time;
+            return search.Counts;
         }
 
         internal static Dictionary<string, int> GetCountsPlanetWide(MachineAutoCrafter crafter)
@@ -205,34 +292,13 @@ namespace AutoCrafterLimits
                 }
             }
 
-            Dictionary<string, int> fresh = CountKnownInventories();
+            Dictionary<string, int> fresh = CountInventories(KnownInventoryIdsBuffer);
             CachedPlanetWideScans[planet] = new CachedScan
             {
                 LastScanTime = Time.time,
                 Counts = fresh
             };
             return fresh;
-        }
-
-        private static Dictionary<string, int> ScanAndCount(MachineAutoCrafter crafter, bool craftTick)
-        {
-            KnownInventoryIdsBuffer.Clear();
-            AddInventoryIds(crafter.GetComponent<WorldObjectAssociated>().GetWorldObject(), false);
-
-            if (!craftTick)
-            {
-                crafter.GetGroupsInRangeForListing();
-            }
-
-            foreach ((GameObject container, Group group) in GameRangeListing)
-            {
-                if (!(group is GroupItem))
-                {
-                    AddInventoryIds(container.GetComponentInChildren<WorldObjectAssociated>(true)?.GetWorldObject(), true);
-                }
-            }
-
-            return CountKnownInventories();
         }
 
         /// <summary>The container's inventories, read from its world object: much faster than searching its child components.</summary>
@@ -277,10 +343,10 @@ namespace AutoCrafterLimits
             }
         }
 
-        private static Dictionary<string, int> CountKnownInventories()
+        private static Dictionary<string, int> CountInventories(HashSet<int> inventoryIds)
         {
             GroupCounts.Clear();
-            foreach (int inventoryId in KnownInventoryIdsBuffer)
+            foreach (int inventoryId in inventoryIds)
             {
                 CountItems(InventoriesHandler.Instance.GetInventoryById(inventoryId));
             }
@@ -316,10 +382,10 @@ namespace AutoCrafterLimits
                 return;
             }
 
-            CachedScans.Remove(worldObjectId);
+            Searches.Remove(worldObjectId);
         }
 
-        internal sealed class CachedScan
+        private sealed class CachedScan
         {
             public float LastScanTime;
             public Dictionary<string, int> Counts;

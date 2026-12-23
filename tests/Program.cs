@@ -10,6 +10,7 @@ namespace Tests
         {
             GameCheck.Run(args[0], args[1]);
             LimitsFileTests.Run(args[2]);
+            CraftScheduleTests.Run();
             return _failures;
         }
 

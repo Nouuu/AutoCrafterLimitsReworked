@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AutoCrafterLimits.csproj" ReferenceOutputAssembly="false" />
-    <Compile Include="..\AutoCrafterConfigStore.cs;..\AutoCrafterLimitConfig.cs;..\JsonHelper.cs;..\PersistenceModels.cs" LinkBase="Mod" />
+    <Compile Include="..\AutoCrafterConfigStore.cs;..\AutoCrafterLimitConfig.cs;..\CraftSchedule.cs;..\JsonHelper.cs;..\PersistenceModels.cs" LinkBase="Mod" />
     <Reference Include="$(GameDir)\BepInEx\core\Mono.Cecil.dll" />
   </ItemGroup>
 </Project>
